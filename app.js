@@ -173,6 +173,11 @@ async function loadWorlds() {
   const { data, error } = await sb.from('world').select('id, name').order('name');
   if (error) return console.error(error);
   worldSelect.innerHTML = data.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('');
+  const existingValue = worldSelect.value;
+  if (!existingValue || !data.some(w => w.id === existingValue)) {
+    const mathWorld = data.find(w => w.name.toLowerCase() === 'matematika');
+    if (mathWorld) worldSelect.value = mathWorld.id;
+  }
   await loadQuests();
 }
 worldSelect.onchange = loadQuests;
@@ -184,6 +189,13 @@ async function loadQuests() {
     .eq('world_id', worldId).order('grade_band').order('order_index');
   if (error) return console.error(error);
   questSelect.innerHTML = data.map(q => `<option value="${q.id}">[${q.grade_band}] ${escapeHtml(q.title)}</option>`).join('');
+
+  const selectedWorldName = worldSelect.selectedOptions[0]?.textContent?.trim().toLowerCase();
+  if (selectedWorldName === 'matematika') {
+    const defaultQuest = data.find(q => q.title === 'Elsőfokú egyenletek, egyenlőtlenségek, egyenletrendszerek');
+    if (defaultQuest) questSelect.value = defaultQuest.id;
+  }
+
   await loadTasks();
 }
 questSelect.onchange = loadTasks;
