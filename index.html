@@ -74,8 +74,21 @@
   </main>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-<script src="config.js" defer></script>
-<script src="app.js" defer></script>
+<div id="preview-overlay" class="preview-overlay" style="display:none">
+  <div class="phone-frame">
+    <div class="phone-notch"></div>
+    <div class="phone-topbar">
+      <button id="preview-close" class="phone-close" aria-label="Bezár">&times;</button>
+      <div class="phone-crumbs" id="preview-crumbs"></div>
+      <div class="phone-xp" id="preview-xp-total"></div>
+    </div>
+    <div class="phone-progress"><div class="phone-progress-bar" id="preview-progress-bar"></div></div>
+    <div class="phone-body" id="preview-body"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
