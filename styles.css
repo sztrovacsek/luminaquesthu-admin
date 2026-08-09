@@ -126,7 +126,8 @@ legend { color: var(--text-muted); font-size: 12px; padding: 0 6px; }
 
 /* ---------------------------------------------------------- student preview */
 .preview-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,0.7);
+  position: fixed; inset: 0; background: rgba(255,255,255,0.08);
+  backdrop-filter: blur(16px);
   display: flex; align-items: center; justify-content: center;
   z-index: 100; padding: 24px;
 }
