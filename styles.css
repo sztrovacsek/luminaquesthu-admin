@@ -46,6 +46,7 @@ body {
   width: 100%; margin-top: 16px;
 }
 .login-card .btn { width: 100%; margin-top: 12px; }
+.login-card a { color: var(--purple); }
 
 /* Inputs */
 input, select, textarea {

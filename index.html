@@ -12,14 +12,40 @@
   <div class="login-card">
     <p class="brand">Lumina <span>admin</span></p>
     <h1>Bejelentkezés</h1>
-    <p class="muted">Szia tanár! Add meg az e-mail címed, és küldünk egy bejelentkező linket.</p>
+    <p class="muted">Szia tanár! Jelentkezz be az e-mail címeddel és jelszavaddal.</p>
     <input type="email" id="login-email" placeholder="nev@iskola.hu" autocomplete="email">
-    <button id="login-btn" class="btn primary">Link küldése</button>
+    <input type="password" id="login-password" placeholder="Jelszó" autocomplete="current-password">
+    <button id="login-btn" class="btn primary">Bejelentkezés</button>
+    <p class="msg"><a href="#" id="forgot-password-link">Elfelejtetted a jelszavad?</a></p>
 
     <p class="muted" style="margin-top:18px">Vagy vendégként jelentkezz be varázskóddal.</p>
     <input type="text" id="guest-code" placeholder="Varázskód" autocomplete="off">
     <button id="guest-login-btn" class="btn">Vendég belépés</button>
     <p id="login-msg" class="msg"></p>
+  </div>
+</div>
+
+<div id="reset-view" class="view" style="display:none">
+  <div class="login-card">
+    <p class="brand">Lumina <span>admin</span></p>
+    <h1>Jelszó visszaállítása</h1>
+    <p class="muted">Add meg az e-mail címed, és küldünk egy linket, amivel új jelszót állíthatsz be.</p>
+    <input type="email" id="reset-email" placeholder="nev@iskola.hu" autocomplete="email">
+    <button id="reset-btn" class="btn primary">Link küldése</button>
+    <p id="reset-msg" class="msg"></p>
+    <p class="msg"><a href="#" id="back-to-login-link">Vissza a bejelentkezéshez</a></p>
+  </div>
+</div>
+
+<div id="set-password-view" class="view" style="display:none">
+  <div class="login-card">
+    <p class="brand">Lumina <span>admin</span></p>
+    <h1>Jelszó beállítása</h1>
+    <p class="muted">Ez az első bejelentkezésed, vagy jelszó-visszaállítást kértél — adj meg egy új jelszót.</p>
+    <input type="password" id="set-password-1" placeholder="Új jelszó" autocomplete="new-password">
+    <input type="password" id="set-password-2" placeholder="Új jelszó mégegyszer" autocomplete="new-password">
+    <button id="set-password-btn" class="btn primary">Jelszó mentése</button>
+    <p id="set-password-msg" class="msg"></p>
   </div>
 </div>
 

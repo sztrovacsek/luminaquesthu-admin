@@ -49,15 +49,22 @@ function blankAnswerAndContent(type) {
 // ------------------------------------------------------------------ auth --
 
 const loginView = document.getElementById('login-view');
+const resetView = document.getElementById('reset-view');
+const setPasswordView = document.getElementById('set-password-view');
 const deniedView = document.getElementById('denied-view');
 const appView = document.getElementById('app-view');
 
 let currentUser = null;
 let currentRole = null;
 let guestSession = null;
+// Set while the active session comes from an invite/password-recovery link —
+// the user must choose a password before landing in the app proper.
+let awaitingPasswordSet = false;
 
 function showView(view) {
   loginView.style.display = view === 'login' ? 'flex' : 'none';
+  resetView.style.display = view === 'reset' ? 'flex' : 'none';
+  setPasswordView.style.display = view === 'set-password' ? 'flex' : 'none';
   deniedView.style.display = view === 'denied' ? 'flex' : 'none';
   appView.style.display = view === 'app' ? 'block' : 'none';
   if (view === 'login') {
@@ -125,11 +132,50 @@ function signOut() {
 
 document.getElementById('login-btn').onclick = async () => {
   const email = document.getElementById('login-email').value.trim();
+  const password = document.getElementById('login-password').value;
   const msg = document.getElementById('login-msg');
+  if (!email || !password) return;
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  msg.textContent = error ? error.message : '';
+  msg.className = 'msg ' + (error ? 'err' : 'ok');
+};
+
+document.getElementById('forgot-password-link').onclick = (e) => {
+  e.preventDefault();
+  showView('reset');
+};
+
+document.getElementById('back-to-login-link').onclick = (e) => {
+  e.preventDefault();
+  showView('login');
+};
+
+document.getElementById('reset-btn').onclick = async () => {
+  const email = document.getElementById('reset-email').value.trim();
+  const msg = document.getElementById('reset-msg');
   if (!email) return;
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: window.location.href } });
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
   msg.textContent = error ? error.message : 'Link elküldve, nézd meg az e-mailjeidet.';
   msg.className = 'msg ' + (error ? 'err' : 'ok');
+};
+
+document.getElementById('set-password-btn').onclick = async () => {
+  const p1 = document.getElementById('set-password-1').value;
+  const p2 = document.getElementById('set-password-2').value;
+  const msg = document.getElementById('set-password-msg');
+  if (!p1 || p1 !== p2) {
+    msg.textContent = 'A két jelszó nem egyezik.';
+    msg.className = 'msg err';
+    return;
+  }
+  const { error } = await sb.auth.updateUser({ password: p1 });
+  if (error) {
+    msg.textContent = error.message;
+    msg.className = 'msg err';
+    return;
+  }
+  msg.textContent = 'Jelszó beállítva.';
+  msg.className = 'msg ok';
 };
 
 document.getElementById('guest-login-btn').onclick = attemptGuestLogin;
@@ -138,6 +184,10 @@ document.getElementById('signout-btn').onclick = signOut;
 document.getElementById('denied-signout').onclick = signOut;
 
 async function handleSession(session) {
+  if (awaitingPasswordSet) {
+    showView('set-password');
+    return;
+  }
   if (!session) {
     currentUser = null;
     currentRole = null;
@@ -159,7 +209,12 @@ async function handleSession(session) {
   await loadWorlds();
 }
 
-sb.auth.onAuthStateChange((_event, session) => handleSession(session));
+sb.auth.onAuthStateChange((event, session) => {
+  // Fires for both password-reset links and admin-sent invite links —
+  // either way the user has a valid session but no password set yet.
+  awaitingPasswordSet = event === 'PASSWORD_RECOVERY';
+  handleSession(session);
+});
 sb.auth.getSession().then(({ data }) => handleSession(data.session));
 
 // -------------------------------------------------------------- data load --
