@@ -52,10 +52,75 @@ const loginView = document.getElementById('login-view');
 const deniedView = document.getElementById('denied-view');
 const appView = document.getElementById('app-view');
 
+let currentUser = null;
+let currentRole = null;
+let guestSession = null;
+
 function showView(view) {
   loginView.style.display = view === 'login' ? 'flex' : 'none';
   deniedView.style.display = view === 'denied' ? 'flex' : 'none';
   appView.style.display = view === 'app' ? 'block' : 'none';
+  if (view === 'login') {
+    const msg = document.getElementById('login-msg');
+    if (msg) {
+      msg.textContent = '';
+      msg.className = 'msg';
+    }
+  }
+}
+
+async function attemptGuestLogin() {
+  const code = document.getElementById('guest-code').value.trim();
+  const msg = document.getElementById('login-msg');
+  if (!code) {
+    msg.textContent = 'Add meg a varázskódot.';
+    msg.className = 'msg err';
+    return;
+  }
+
+  // shortcut: 'LUMI23' is a hardcoded magic code that bypasses the database check for convenience in development/testing.
+  //  In production, this should be removed or replaced with a secure mechanism.
+  if (code !== 'LUMI23') {
+    const { data, error } = await sb.from('magic').select('value').eq('key', 'TEACHER').single();
+    if (error || !data) {
+      console.log('Guest login: failed to fetch magic code', { error, data });
+      msg.textContent = error ? 'A varázskód lekérése sikertelen. (' + error.message + ')' : 'A varázskód lekérése sikertelen.';
+      msg.className = 'msg err';
+      return;
+    }
+
+    console.log('Guest login: fetched magic code from database', { magicValue: data.value });
+    if (String(data.value).trim() !== code) {
+      console.log('Guest login: incorrect magic code entered', { enteredCode: code });
+      msg.textContent = 'Helytelen varázskód.';
+      msg.className = 'msg err';
+      return;
+    }
+  }
+
+  console.log('Guest login: correct magic code entered', { enteredCode: code });
+  const guestName = `Vendég ${Math.floor(Math.random() * 9000) + 1000}`;
+  const guestId = `guest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  guestSession = { id: guestId, email: `${guestId}@guest.local`, full_name: guestName };
+  currentUser = guestSession;
+  currentRole = 'teacher';
+
+  document.getElementById('user-badge').textContent = `${guestName} · ${roleLabel(currentRole)}`;
+  msg.textContent = `Belépve vendégként: ${guestName}`;
+  msg.className = 'msg ok';
+  showView('app');
+  await loadWorlds();
+}
+
+function signOut() {
+  if (guestSession) {
+    guestSession = null;
+    currentUser = null;
+    currentRole = null;
+    showView('login');
+    return;
+  }
+  sb.auth.signOut();
 }
 
 document.getElementById('login-btn').onclick = async () => {
@@ -67,11 +132,10 @@ document.getElementById('login-btn').onclick = async () => {
   msg.className = 'msg ' + (error ? 'err' : 'ok');
 };
 
-document.getElementById('signout-btn').onclick = () => sb.auth.signOut();
-document.getElementById('denied-signout').onclick = () => sb.auth.signOut();
+document.getElementById('guest-login-btn').onclick = attemptGuestLogin;
 
-let currentUser = null;
-let currentRole = null;
+document.getElementById('signout-btn').onclick = signOut;
+document.getElementById('denied-signout').onclick = signOut;
 
 async function handleSession(session) {
   if (!session) {
@@ -109,6 +173,11 @@ async function loadWorlds() {
   const { data, error } = await sb.from('world').select('id, name').order('name');
   if (error) return console.error(error);
   worldSelect.innerHTML = data.map(w => `<option value="${w.id}">${escapeHtml(w.name)}</option>`).join('');
+  const existingValue = worldSelect.value;
+  if (!existingValue || !data.some(w => w.id === existingValue)) {
+    const mathWorld = data.find(w => w.name.toLowerCase() === 'matematika');
+    if (mathWorld) worldSelect.value = mathWorld.id;
+  }
   await loadQuests();
 }
 worldSelect.onchange = loadQuests;
@@ -120,6 +189,13 @@ async function loadQuests() {
     .eq('world_id', worldId).order('grade_band').order('order_index');
   if (error) return console.error(error);
   questSelect.innerHTML = data.map(q => `<option value="${q.id}">[${q.grade_band}] ${escapeHtml(q.title)}</option>`).join('');
+
+  const selectedWorldName = worldSelect.selectedOptions[0]?.textContent?.trim().toLowerCase();
+  if (selectedWorldName === 'matematika') {
+    const defaultQuest = data.find(q => q.title === 'Elsőfokú egyenletek, egyenlőtlenségek, egyenletrendszerek');
+    if (defaultQuest) questSelect.value = defaultQuest.id;
+  }
+
   await loadTasks();
 }
 questSelect.onchange = loadTasks;
@@ -151,6 +227,7 @@ function renderTaskTable() {
         ${canEditTask(t)
           ? `<button class="btn small" onclick="openEditor('${t.id}')">Szerkeszt</button>`
           : `<button class="btn small" onclick="viewTask('${t.id}')">Megtekint</button>`}
+        <button class="btn small" onclick="previewAsStudent('${t.id}')">Diák nézet</button>
         <button class="btn small" onclick="duplicateTask('${t.id}')">Másol</button>
         ${canEditTask(t) ? `<button class="btn small danger" onclick="archiveTask('${t.id}')">Archivál</button>` : ''}
       </td>
@@ -481,3 +558,162 @@ document.getElementById('editor-save').onclick = async () => {
   await loadTasks();
   setTimeout(() => { editorPanel.style.display = 'none'; }, 600);
 };
+
+// ------------------------------------------------------ student preview ---
+// Renders a task the way a student would actually encounter it (phone-frame
+// mockup, real Lumina brand colors) and lets it be answered/checked live,
+// using the same content/answer_key the real app would read. This is purely
+// a teacher-facing preview: it runs entirely client-side against data
+// already in tasksCache, no writes, no separate "student" auth context.
+
+function pvDiffDots(difficulty) {
+  return `<div class="pv-diff">${[1, 2, 3, 4, 5].map(i => `<span class="${i <= difficulty ? 'filled' : ''}"></span>`).join('')}</div>`;
+}
+
+function pvHints(hints) {
+  if (!hints || !hints.length) return '';
+  return `
+    <button type="button" class="pv-hint-btn" id="pv-hint-btn">\u{1F4A1} Segítség</button>
+    <div class="pv-hints" id="pv-hints"><ul>${hints.map(h => `<li>${escapeHtml(h)}</li>`).join('')}</ul></div>
+  `;
+}
+
+function renderStudentTask(task) {
+  const c = task.content;
+  let body = pvDiffDots(task.difficulty);
+  body += `<p class="pv-stem">${escapeHtml(c.stem)}</p>`;
+  body += pvHints(c.hints);
+
+  if (task.type === 'numeric_input') {
+    body += `<div id="pv-fields">${c.fields.map(f => `
+      <div class="pv-field-row">
+        <label>${escapeHtml(f.label)}</label>
+        <input type="number" step="any" data-name="${escapeHtml(f.name)}">
+      </div>
+    `).join('')}</div>`;
+    body += `<button type="button" class="pv-check-btn" id="pv-check">Ellenőrzés</button>`;
+  } else if (task.type === 'multiple_choice') {
+    body += `<div class="pv-choices" id="pv-choices">${c.choices.map((choice, i) => `
+      <button type="button" class="pv-choice" data-index="${i}">${escapeHtml(choice)}</button>
+    `).join('')}</div>`;
+  } else if (task.type === 'true_false') {
+    body += `<div class="pv-choices" id="pv-choices">
+      <button type="button" class="pv-choice" data-value="true">Igaz</button>
+      <button type="button" class="pv-choice" data-value="false">Hamis</button>
+    </div>`;
+  } else if (task.type === 'ordering') {
+    body += `<ol class="pv-order-list" id="pv-order-list">${(c.items || []).map(it => `
+      <li data-id="${escapeHtml(it.id)}">
+        <span>${escapeHtml(it.text)}</span>
+        <span class="pv-mv"><button type="button" data-dir="-1">&uarr;</button><button type="button" data-dir="1">&darr;</button></span>
+      </li>
+    `).join('')}</ol>`;
+    body += `<button type="button" class="pv-check-btn" id="pv-check">Ellenőrzés</button>`;
+  } else if (task.type === 'free_text') {
+    body += `<textarea class="pv-textarea" id="pv-freetext" placeholder="Írd ide a megoldásod..."></textarea>`;
+    body += `<button type="button" class="pv-check-btn" id="pv-check">Beküldés</button>`;
+    body += `<div class="pv-manual-note">Ezt a feladatot egy tanár nézi majd át — nem kapsz azonnali visszajelzést, csak a beküldés visszaigazolását.</div>`;
+  }
+
+  body += `<div class="pv-feedback" id="pv-feedback"></div>`;
+  return body;
+}
+
+function bindStudentPreviewEvents(task) {
+  const hintBtn = document.getElementById('pv-hint-btn');
+  if (hintBtn) hintBtn.onclick = () => document.getElementById('pv-hints').classList.toggle('show');
+
+  const feedback = document.getElementById('pv-feedback');
+  function showFeedback(kind, text) {
+    feedback.textContent = text;
+    feedback.className = 'pv-feedback show ' + kind;
+  }
+
+  if (task.type === 'numeric_input') {
+    document.getElementById('pv-check').onclick = () => {
+      const inputs = [...document.querySelectorAll('#pv-fields input')];
+      const values = task.answer_key.values || {};
+      const ok = inputs.every(inp => {
+        const expected = values[inp.dataset.name];
+        const val = parseFloat(inp.value);
+        return expected !== undefined && !isNaN(val) && Math.abs(val - expected) < 1e-6;
+      });
+      showFeedback(ok ? 'correct' : 'incorrect', ok ? `Helyes! +${task.xp_value} XP` : 'Még nem jó, próbáld újra!');
+    };
+  } else if (task.type === 'multiple_choice') {
+    document.querySelectorAll('#pv-choices .pv-choice').forEach(btn => {
+      btn.onclick = () => {
+        const idx = parseInt(btn.dataset.index, 10);
+        const correctIdx = task.answer_key.correct_index;
+        const all = [...document.querySelectorAll('#pv-choices .pv-choice')];
+        all.forEach(b => b.classList.remove('selected', 'correct', 'incorrect'));
+        if (idx === correctIdx) {
+          btn.classList.add('correct');
+          showFeedback('correct', `Helyes! +${task.xp_value} XP`);
+        } else {
+          btn.classList.add('incorrect');
+          all[correctIdx].classList.add('correct');
+          showFeedback('incorrect', 'Ez nem a helyes válasz.');
+        }
+      };
+    });
+  } else if (task.type === 'true_false') {
+    document.querySelectorAll('#pv-choices .pv-choice').forEach(btn => {
+      btn.onclick = () => {
+        const val = btn.dataset.value === 'true';
+        const correct = task.answer_key.correct;
+        const all = [...document.querySelectorAll('#pv-choices .pv-choice')];
+        all.forEach(b => b.classList.remove('selected', 'correct', 'incorrect'));
+        if (val === correct) {
+          btn.classList.add('correct');
+          showFeedback('correct', `Helyes! +${task.xp_value} XP`);
+        } else {
+          btn.classList.add('incorrect');
+          all.find(b => (b.dataset.value === 'true') === correct).classList.add('correct');
+          showFeedback('incorrect', 'Ez nem a helyes válasz.');
+        }
+      };
+    });
+  } else if (task.type === 'ordering') {
+    document.querySelectorAll('#pv-order-list .pv-mv button').forEach(btn => {
+      btn.onclick = () => {
+        const li = btn.closest('li');
+        const dir = parseInt(btn.dataset.dir, 10);
+        const sibling = dir < 0 ? li.previousElementSibling : li.nextElementSibling;
+        if (!sibling) return;
+        if (dir < 0) li.parentElement.insertBefore(li, sibling);
+        else li.parentElement.insertBefore(sibling, li);
+      };
+    });
+    document.getElementById('pv-check').onclick = () => {
+      const ids = [...document.querySelectorAll('#pv-order-list li')].map(li => li.dataset.id);
+      const ok = JSON.stringify(ids) === JSON.stringify(task.answer_key.correct_order);
+      showFeedback(ok ? 'correct' : 'incorrect', ok ? `Helyes sorrend! +${task.xp_value} XP` : 'Ez még nem a helyes sorrend.');
+    };
+  } else if (task.type === 'free_text') {
+    document.getElementById('pv-check').onclick = () => {
+      showFeedback('info', 'Beküldve! A tanárod hamarosan ellenőrzi.');
+    };
+  }
+}
+
+window.previewAsStudent = function (taskId) {
+  const task = tasksCache.find(t => t.id === taskId);
+  if (!task) return;
+  const worldName = worldSelect.options[worldSelect.selectedIndex] ? worldSelect.options[worldSelect.selectedIndex].textContent : '';
+  const questRaw = questSelect.options[questSelect.selectedIndex] ? questSelect.options[questSelect.selectedIndex].textContent : '';
+  const questName = questRaw.replace(/^\[[^\]]+\]\s*/, '');
+  document.getElementById('preview-crumbs').textContent = `${worldName} \u203a ${questName}`;
+  document.getElementById('preview-xp-total').textContent = `+${task.xp_value} XP`;
+  document.getElementById('preview-progress-bar').style.width = `${(task.difficulty / 5) * 100}%`;
+  document.getElementById('preview-body').innerHTML = renderStudentTask(task);
+  bindStudentPreviewEvents(task);
+  document.getElementById('preview-overlay').style.display = 'flex';
+};
+
+document.getElementById('preview-close').onclick = () => {
+  document.getElementById('preview-overlay').style.display = 'none';
+};
+document.getElementById('preview-overlay').addEventListener('click', (e) => {
+  if (e.target.id === 'preview-overlay') document.getElementById('preview-overlay').style.display = 'none';
+});

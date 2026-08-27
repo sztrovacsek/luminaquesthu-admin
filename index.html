@@ -12,9 +12,13 @@
   <div class="login-card">
     <p class="brand">Lumina <span>admin</span></p>
     <h1>Bejelentkezés</h1>
-    <p class="muted">Add meg az e-mail címed, és küldünk egy bejelentkező linket.</p>
+    <p class="muted">Szia tanár! Add meg az e-mail címed, és küldünk egy bejelentkező linket.</p>
     <input type="email" id="login-email" placeholder="nev@iskola.hu" autocomplete="email">
     <button id="login-btn" class="btn primary">Link küldése</button>
+
+    <p class="muted" style="margin-top:18px">Vagy vendégként jelentkezz be varázskóddal.</p>
+    <input type="text" id="guest-code" placeholder="Varázskód" autocomplete="off">
+    <button id="guest-login-btn" class="btn">Vendég belépés</button>
     <p id="login-msg" class="msg"></p>
   </div>
 </div>
@@ -41,7 +45,7 @@
     <aside class="sidebar">
       <label class="field-label">Világ</label>
       <select id="world-select"></select>
-      <label class="field-label">Feladatsor (quest)</label>
+      <label class="field-label">Feladatsor (Quest)</label>
       <select id="quest-select"></select>
       <button id="new-task-btn" class="btn primary" style="width:100%; margin-top:16px">+ Új feladat</button>
       <div id="quest-stats" class="muted" style="margin-top:12px; font-size:13px"></div>
@@ -70,8 +74,21 @@
   </main>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js" defer></script>
-<script src="config.js" defer></script>
-<script src="app.js" defer></script>
+<div id="preview-overlay" class="preview-overlay" style="display:none">
+  <div class="phone-frame">
+    <div class="phone-notch"></div>
+    <div class="phone-topbar">
+      <button id="preview-close" class="phone-close" aria-label="Bezár">&times;</button>
+      <div class="phone-crumbs" id="preview-crumbs"></div>
+      <div class="phone-xp" id="preview-xp-total"></div>
+    </div>
+    <div class="phone-progress"><div class="phone-progress-bar" id="preview-progress-bar"></div></div>
+    <div class="phone-body" id="preview-body"></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
 </body>
 </html>
