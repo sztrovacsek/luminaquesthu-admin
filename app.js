@@ -49,20 +49,18 @@ function blankAnswerAndContent(type) {
 // ------------------------------------------------------------------ auth --
 
 const loginView = document.getElementById('login-view');
-const resetView = document.getElementById('reset-view');
 const setPasswordView = document.getElementById('set-password-view');
 const deniedView = document.getElementById('denied-view');
 const appView = document.getElementById('app-view');
 
 let currentUser = null;
 let currentRole = null;
-// Set while the active session comes from an invite/password-recovery link —
-// the user must choose a password before landing in the app proper.
+// Set while the active session comes from an invite link — the user must
+// choose a password before landing in the app proper.
 let awaitingPasswordSet = false;
 
 function showView(view) {
   loginView.style.display = view === 'login' ? 'flex' : 'none';
-  resetView.style.display = view === 'reset' ? 'flex' : 'none';
   setPasswordView.style.display = view === 'set-password' ? 'flex' : 'none';
   deniedView.style.display = view === 'denied' ? 'flex' : 'none';
   appView.style.display = view === 'app' ? 'block' : 'none';
@@ -86,25 +84,6 @@ document.getElementById('login-btn').onclick = async () => {
   if (!email || !password) return;
   const { error } = await sb.auth.signInWithPassword({ email, password });
   msg.textContent = error ? error.message : '';
-  msg.className = 'msg ' + (error ? 'err' : 'ok');
-};
-
-document.getElementById('forgot-password-link').onclick = (e) => {
-  e.preventDefault();
-  showView('reset');
-};
-
-document.getElementById('back-to-login-link').onclick = (e) => {
-  e.preventDefault();
-  showView('login');
-};
-
-document.getElementById('reset-btn').onclick = async () => {
-  const email = document.getElementById('reset-email').value.trim();
-  const msg = document.getElementById('reset-msg');
-  if (!email) return;
-  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
-  msg.textContent = error ? error.message : 'Link elküldve, nézd meg az e-mailjeidet.';
   msg.className = 'msg ' + (error ? 'err' : 'ok');
 };
 
@@ -157,8 +136,8 @@ async function handleSession(session) {
 }
 
 sb.auth.onAuthStateChange((event, session) => {
-  // Fires for both password-reset links and admin-sent invite links —
-  // either way the user has a valid session but no password set yet.
+  // Fires for admin-sent invite links (and any dashboard-triggered
+  // password recovery) — the user has a valid session but no password set yet.
   awaitingPasswordSet = event === 'PASSWORD_RECOVERY';
   handleSession(session);
 });
