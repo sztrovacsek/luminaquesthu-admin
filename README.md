@@ -21,38 +21,27 @@ update public.profiles set role = 'quest_manager' where id =
   (select id from auth.users where email = 'kerdesfelelos@iskola.hu');
 ```
 
-## 3. Authentication — recommended approach
+## 3. Authentication — password login, invite-only, Resend for email
 
-You haven't picked an auth method yet, so here's a concrete recommendation
-for this specific situation: a small, known, trusted set of teacher-admins,
-not a general public sign-up.
+Teachers sign in with **email + password** (`supabase.auth.signInWithPassword`).
+Accounts are never self-registered — an admin invites each teacher, and the
+invite/reset emails are delivered through **Resend** rather than Supabase's
+built-in mailer (which is shared, rate-limited, and meant for testing only).
 
-### Use Supabase Auth with magic links (email OTP), not passwords
+### Invite teachers explicitly — no public sign-up
 
-- **No password reset flows, no credential leaks to manage.** A teacher
-  enters their email, gets a one-time sign-in link, clicks it, they're in.
-  This app's login screen already implements this
-  (`supabase.auth.signInWithOtp`).
-- Passwords are the wrong tool here: you have a handful of trusted users,
-  not thousands of self-service signups, so the extra friction of
-  "remember a password for a tool you use twice a week" buys you nothing.
+Accounts are created by an admin, never through this app:
 
-### Turn off public sign-up — invite teachers explicitly
-
-By default, Supabase lets anyone request a magic link and it silently
-creates a new account for them (with `role = 'student'` from the
-`handle_new_user` trigger — harmless, but not what you want for the admin
-tool). Two ways to keep this to a closed set of teachers:
-
-1. **Simplest: disable public sign-ups** in **Authentication → Settings**
-   in the dashboard, and instead create each teacher's account yourself via
-   **Authentication → Users → Invite user** (or the
-   `supabase.auth.admin.inviteUserByEmail()` API from a trusted script —
-   never from this static app, since that requires the `service_role` key,
-   which must never ship to a browser). The invited teacher gets an email,
-   sets things up, and can then use magic-link sign-in going forward.
-2. **After inviting them, promote their role.** A new user's `profiles`
-   row defaults to `role = 'student'`. Run one SQL statement per teacher:
+1. **Authentication → Users → Invite user** in the Supabase dashboard, or
+   `supabase.auth.admin.inviteUserByEmail()` from a trusted script — never
+   from this static app, since that requires the `service_role` key, which
+   must never ship to a browser.
+2. **Confirm public sign-ups stay off.** Authentication → Providers → Email
+   should have **Confirm email** enabled and self-serve sign-up disabled, so
+   the only way in is via an admin-sent invite.
+3. **Promote their role.** A new user's `profiles` row defaults to
+   `role = 'student'` via the `handle_new_user` trigger. Run one SQL
+   statement per teacher:
    ```sql
    update public.profiles set role = 'teacher' where id =
      (select id from auth.users where email = 'tanar@iskola.hu');
@@ -61,20 +50,61 @@ tool). Two ways to keep this to a closed set of teachers:
    delete tasks, not just archive them). This app already reads that role
    and shows an "access denied" screen to anyone still at `student`.
 
+### First login: setting a password
+
+Clicking the invite link (or a "forgot password" reset link) signs the
+teacher in with a temporary session and no password set yet. The app
+detects this via Supabase's `PASSWORD_RECOVERY` auth event and shows a
+dedicated "Jelszó beállítása" (set password) screen
+(`supabase.auth.updateUser({ password })`) before letting them into the
+app proper — they never see the task list without a password chosen.
+From then on, they use the normal email + password form to sign in, with
+a "Elfelejtetted a jelszavad?" link for resets
+(`supabase.auth.resetPasswordForEmail`).
+
+### Route Supabase's auth emails through Resend
+
+Supabase Auth still owns the confirmation/invite/reset *flow* — you're
+only swapping who actually delivers the email. This is dashboard
+configuration, not app code:
+
+1. In Resend, verify a sending domain (add the SPF/DKIM DNS records it
+   gives you) and grab an API key.
+2. In Supabase: **Authentication → Settings → SMTP Settings** → enable
+   custom SMTP, and fill in Resend's SMTP relay:
+   - Host: `smtp.resend.com`
+   - Port: `465` (or `587`)
+   - Username: `resend`
+   - Password: your Resend API key
+   - Sender email/name: an address on your verified domain
+3. Optionally customize the wording in **Authentication → Emails** (the
+   confirm-signup, invite, and reset-password templates) — Supabase still
+   renders these, Resend just sends them.
+4. Consider raising **Authentication → Rate Limits** now that you're not
+   sharing Supabase's default mailer quota.
+
+The Resend API key and SMTP password live only in the Supabase dashboard —
+they're never part of this repo or `config.js`.
+
 ### If your teachers already have school Google accounts
 
 If the school (or your team) uses Google Workspace, **Google OAuth** is a
-nice upgrade over magic links later — one click, no email round-trip, and
+nice upgrade over passwords later — one click, no email round-trip, and
 you can restrict it with Google's `hd` (hosted domain) parameter so only
 `@your-school.hu` accounts even show up as an option. It's more setup
-(a Google Cloud OAuth consent screen) than magic links, so it's worth
+(a Google Cloud OAuth consent screen) than password auth, so it's worth
 adding once you have more than a handful of teachers, not on day one.
 
 ### What NOT to do
 
 - Don't build your own password/session system — Supabase Auth already
-  handles this correctly (secure token storage, refresh, etc.) and
-  reinventing it is where most home-grown admin tools get security wrong.
+  handles this correctly (secure hashing, token storage, refresh, etc.)
+  and reinventing it is where most home-grown admin tools get security
+  wrong. This app only ever calls `signInWithPassword` /
+  `resetPasswordForEmail` / `updateUser` — it never sees a plaintext
+  password outside the input field the browser already handles.
+- Don't put the Resend API key or SMTP password anywhere in this repo —
+  they belong in Supabase's dashboard settings, not `config.js`.
 - Don't gate access by hiding the app's URL — it's a static site, the URL
   isn't a secret, and anyone could find it. Access control has to happen
   at the data layer (RLS + role check), which is what's already in place.
@@ -88,7 +118,7 @@ Any static file host works — this is plain HTML/CSS/JS, no build step:
 - **Production**: Netlify, Vercel, Cloudflare Pages, or GitHub Pages — drag
   the folder in, or connect the repo. Whichever domain you deploy to,
   add it as a **Redirect URL** in Supabase's **Authentication → URL
-  Configuration**, or magic links won't be able to complete sign-in.
+  Configuration**, or invite/reset links won't be able to complete sign-in.
 
 ## What the app does
 

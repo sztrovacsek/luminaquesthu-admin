@@ -56,7 +56,6 @@ const appView = document.getElementById('app-view');
 
 let currentUser = null;
 let currentRole = null;
-let guestSession = null;
 // Set while the active session comes from an invite/password-recovery link —
 // the user must choose a password before landing in the app proper.
 let awaitingPasswordSet = false;
@@ -76,57 +75,7 @@ function showView(view) {
   }
 }
 
-async function attemptGuestLogin() {
-  const code = document.getElementById('guest-code').value.trim();
-  const msg = document.getElementById('login-msg');
-  if (!code) {
-    msg.textContent = 'Add meg a varázskódot.';
-    msg.className = 'msg err';
-    return;
-  }
-
-  // shortcut: 'LUMI23' is a hardcoded magic code that bypasses the database check for convenience in development/testing.
-  //  In production, this should be removed or replaced with a secure mechanism.
-  if (code !== 'LUMI23') {
-    const { data, error } = await sb.from('magic').select('value').eq('key', 'TEACHER').single();
-    if (error || !data) {
-      console.log('Guest login: failed to fetch magic code', { error, data });
-      msg.textContent = error ? 'A varázskód lekérése sikertelen. (' + error.message + ')' : 'A varázskód lekérése sikertelen.';
-      msg.className = 'msg err';
-      return;
-    }
-
-    console.log('Guest login: fetched magic code from database', { magicValue: data.value });
-    if (String(data.value).trim() !== code) {
-      console.log('Guest login: incorrect magic code entered', { enteredCode: code });
-      msg.textContent = 'Helytelen varázskód.';
-      msg.className = 'msg err';
-      return;
-    }
-  }
-
-  console.log('Guest login: correct magic code entered', { enteredCode: code });
-  const guestName = `Vendég ${Math.floor(Math.random() * 9000) + 1000}`;
-  const guestId = `guest-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  guestSession = { id: guestId, email: `${guestId}@guest.local`, full_name: guestName };
-  currentUser = guestSession;
-  currentRole = 'teacher';
-
-  document.getElementById('user-badge').textContent = `${guestName} · ${roleLabel(currentRole)}`;
-  msg.textContent = `Belépve vendégként: ${guestName}`;
-  msg.className = 'msg ok';
-  showView('app');
-  await loadWorlds();
-}
-
 function signOut() {
-  if (guestSession) {
-    guestSession = null;
-    currentUser = null;
-    currentRole = null;
-    showView('login');
-    return;
-  }
   sb.auth.signOut();
 }
 
@@ -177,8 +126,6 @@ document.getElementById('set-password-btn').onclick = async () => {
   msg.textContent = 'Jelszó beállítva.';
   msg.className = 'msg ok';
 };
-
-document.getElementById('guest-login-btn').onclick = attemptGuestLogin;
 
 document.getElementById('signout-btn').onclick = signOut;
 document.getElementById('denied-signout').onclick = signOut;
