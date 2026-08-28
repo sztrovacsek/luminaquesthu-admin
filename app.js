@@ -55,8 +55,8 @@ const appView = document.getElementById('app-view');
 
 let currentUser = null;
 let currentRole = null;
-// Set while the active session comes from an invite link — the user must
-// choose a password before landing in the app proper.
+// Set while the active session comes from an invite or password-reset link —
+// the user must choose a password before landing in the app proper.
 let awaitingPasswordSet = false;
 
 function showView(view) {
@@ -84,6 +84,20 @@ document.getElementById('login-btn').onclick = async () => {
   if (!email || !password) return;
   const { error } = await sb.auth.signInWithPassword({ email, password });
   msg.textContent = error ? error.message : '';
+  msg.className = 'msg ' + (error ? 'err' : 'ok');
+};
+
+document.getElementById('forgot-password-link').onclick = async (e) => {
+  e.preventDefault();
+  const email = document.getElementById('login-email').value.trim();
+  const msg = document.getElementById('login-msg');
+  if (!email) {
+    msg.textContent = 'Írd be az e-mail címed a mezőbe, majd kattints újra.';
+    msg.className = 'msg err';
+    return;
+  }
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: window.location.href });
+  msg.textContent = error ? error.message : 'Ha létezik ilyen fiók, elküldtük a jelszó-visszaállító linket.';
   msg.className = 'msg ' + (error ? 'err' : 'ok');
 };
 
