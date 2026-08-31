@@ -200,7 +200,7 @@ let tasksCache = [];
 async function loadTasks() {
   const questId = questSelect.value;
   if (!questId) { taskTbody.innerHTML = ''; questStats.textContent = ''; return; }
-  const { data, error } = await sb.from('task').select('*').eq('quest_id', questId).order('difficulty');
+  const { data, error } = await sb.from('task_raw').select('*').eq('quest_id', questId).order('difficulty');
   if (error) { console.error(error); return; }
   tasksCache = data;
   renderTaskTable();
@@ -277,7 +277,7 @@ window.duplicateTask = function (taskId) {
 
 window.archiveTask = async function (taskId) {
   if (!confirm('Biztosan archiválod ezt a feladatot?')) return;
-  const { error } = await sb.from('task').update({ status: 'archived' }).eq('id', taskId);
+  const { error } = await sb.from('task_raw').update({ status: 'archived' }).eq('id', taskId);
   if (error) return alert(error.message);
   await loadTasks();
 };
@@ -540,8 +540,8 @@ document.getElementById('editor-save').onclick = async () => {
   editorMsg.className = 'msg';
 
   const { error } = isNewTask
-    ? await sb.from('task').insert(payload)
-    : await sb.from('task').update(payload).eq('id', t.id);
+    ? await sb.from('task_raw').insert(payload)
+    : await sb.from('task_raw').update(payload).eq('id', t.id);
 
   if (error) {
     editorMsg.textContent = error.message;
